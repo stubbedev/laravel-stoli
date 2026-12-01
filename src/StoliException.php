@@ -75,6 +75,35 @@ final class StoliException extends RuntimeException
         return self::wrap('Could not export the route service', $previous);
     }
 
+    public static function cantReadChannels(?Throwable $previous = null, ?string $broadcaster = null): self
+    {
+        return $broadcaster === null
+            ? self::wrap('Could not read the broadcast channels', $previous)
+            : new self("Could not read the broadcast channels: the {$broadcaster} broadcaster does not extend Illuminate\\Broadcasting\\Broadcasters\\Broadcaster");
+    }
+
+    public static function invalidChannel(string $pattern, string $reason): self
+    {
+        return new self("The broadcast channel <$pattern> cannot be typed: $reason");
+    }
+
+    public static function cantDiscoverEvents(?Throwable $previous = null): self
+    {
+        return self::wrap('Could not discover the broadcast events', $previous);
+    }
+
+    public static function cantResolveEventName(string $class, ?Throwable $previous = null): self
+    {
+        return $previous === null
+            ? new self("The broadcastAs() of <$class> returns no name")
+            : self::wrap("Could not call broadcastAs() of <$class> without its constructor", $previous);
+    }
+
+    public static function cantExportBroadcast(?Throwable $previous = null): self
+    {
+        return self::wrap('Could not export the broadcast channels and events', $previous);
+    }
+
     /**
      * @param  list<BackedEnum>  $cases
      */

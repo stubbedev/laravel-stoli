@@ -9,6 +9,7 @@ use Illuminate\Routing\Router;
 use PHPUnit\Framework\Attributes\DataProvider;
 use StubbeDev\LaravelStoli\Attributes\TypeScriptConstants;
 use StubbeDev\LaravelStoli\Publisher;
+use StubbeDev\LaravelStoli\Tests\Fixtures\Broadcasting\Channels;
 use StubbeDev\LaravelStoli\Tests\Fixtures\TypeScript\UserController;
 use StubbeDev\LaravelStoli\Tests\TestCase;
 use Symfony\Component\Process\Process;
@@ -43,6 +44,7 @@ final class GeneratedTypeScriptTest extends TestCase
         return [
             'split' => true,
             'urls' => true,
+            'broadcast' => true,
             'constants' => [
                 'paths' => [dirname(__DIR__).'/Fixtures/Constants'],
                 'attributes' => [TypeScriptConstants::class],
@@ -56,6 +58,7 @@ final class GeneratedTypeScriptTest extends TestCase
     protected function defineRoutes($router): void
     {
         parent::defineRoutes($router);
+        Channels::register();
 
         $router->get('api/users', [UserController::class, 'index'])->name('users.index');
         $router->post('api/users', [UserController::class, 'store'])->name('users.store');
@@ -121,7 +124,7 @@ final class GeneratedTypeScriptTest extends TestCase
 
         self::create(Publisher::class)->publish();
 
-        foreach (['index.d.ts', 'stoli.ts', "stoli-{$client}.ts", 'api.ts', 'api.urls.ts', 'api.query.ts', 'stoli-tanstack.ts', 'router.ts', 'constants.ts'] as $file) {
+        foreach (['index.d.ts', 'stoli.ts', "stoli-{$client}.ts", 'api.ts', 'api.urls.ts', 'api.query.ts', 'stoli-tanstack.ts', 'router.ts', 'constants.ts', 'broadcast.ts'] as $file) {
             self::assertFileExists(self::build()."/{$file}");
         }
 

@@ -86,6 +86,22 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Broadcast Channels and Events
+    |--------------------------------------------------------------------------
+    |
+    | When enabled, a `broadcast.ts` is written to the typescript-transformer
+    | output directory, typing the channels registered with Broadcast::channel()
+    | and the payloads of the ShouldBroadcast events it discovers:
+    |
+    |     import { channel, subscribe } from './broadcast';
+    |     subscribe(echo, 'orders.{order}', { order: 1 })
+    |         .listen('order.status', (event) => event.status);
+    |
+    */
+    'broadcast' => false,
+
+    /*
+    |--------------------------------------------------------------------------
     | Import Aliases
     |--------------------------------------------------------------------------
     |

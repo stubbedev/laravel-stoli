@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace StubbeDev\LaravelStoli;
 
+use StubbeDev\LaravelStoli\Exporters\BroadcastExporter;
 use StubbeDev\LaravelStoli\Exporters\ConstantsExporter;
 use StubbeDev\LaravelStoli\Exporters\QueryExporter;
 use StubbeDev\LaravelStoli\Exporters\RouterExporter;
@@ -27,6 +28,7 @@ final readonly class Generator
         private ConstantsExporter $constants,
         private UrlsExporter $urls,
         private QueryExporter $queries,
+        private BroadcastExporter $broadcast,
     ) {}
 
     public function generate(): Generation
@@ -39,6 +41,7 @@ final readonly class Generator
             $this->urls->generate($files),
             $this->queries->generate($files),
             $this->constants->generate(),
+            $this->broadcast->generate(),
         );
     }
 }

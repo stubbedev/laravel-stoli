@@ -149,9 +149,22 @@ final readonly class StoliConfig
             ));
         }
 
+        return $this->discoveryPaths();
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function discoveryPaths(): array
+    {
         return $this->output->directoriesToWatch !== []
             ? $this->output->directoriesToWatch
             : [app_path()];
+    }
+
+    public function broadcast(): bool
+    {
+        return (bool) ($this->config['broadcast'] ?? false);
     }
 
     /**

@@ -395,3 +395,45 @@ async function queries(): Promise<void> {
 expectType<Equal<typeof Constants.LaravelStoli.Tests.Fixtures.Constants.Permission.VIEW, 'view'>>();
 
 export { queries, router };
+
+// Broadcast channels are built by name with their parameters typed like a route's
+import Echo from 'laravel-echo';
+import { channel, subscribe, type BroadcastChannelName, type BroadcastEvents, type OrderShippedPayload2 } from './build/broadcast';
+
+expectType<Equal<BroadcastChannelName, 'announcements' | 'articles.{article}' | 'orders.{order}' | 'rooms.{room}' | 'users.{id}.{tab}'>>();
+expectType<Equal<ReturnType<typeof channel<'orders.{order}'>>, string>>();
+channel('orders.{order}', { order: 1 });
+channel('announcements');
+channel('users.{id}.{tab}', { id: 1, tab: 'x' });
+// @ts-expect-error a model bound by its integer key takes a number
+channel('orders.{order}', { order: 'x' });
+// @ts-expect-error every placeholder is required
+channel('orders.{order}');
+// @ts-expect-error unknown channel
+channel('nope');
+
+// Each event's payload is typed, and a listener only takes the events of its channel
+type Shipped = BroadcastEvents['StubbeDev\\LaravelStoli\\Tests\\Fixtures\\TypeScript\\Events\\OrderShipped'];
+expectType<Equal<Shipped, OrderShippedPayload2>>();
+expectType<Equal<Shipped['customer'], User>>();
+expectType<Equal<Shipped['weight'], number | null>>();
+expectType<Equal<Shipped['parcels'], string[]>>();
+expectType<Equal<Shipped['socket'], string | null>>();
+expectType<Equal<'broadcastQueue' extends keyof Shipped ? true : false, false>>();
+expectType<Equal<BroadcastEvents['order.status']['status'], Status>>();
+
+declare const echo: Echo<'reverb'>;
+subscribe(echo, 'orders.{order}', { order: 1 })
+	.listen('order.status', (event) => {
+		expectType<Equal<typeof event, BroadcastEvents['order.status']>>();
+	})
+	.listen('StubbeDev\\LaravelStoli\\Tests\\Fixtures\\TypeScript\\Events\\OrderShipped', (event) => {
+		expectType<Equal<typeof event.trackingNumber, string>>();
+	});
+subscribe(echo, 'announcements').listen('StubbeDev\\LaravelStoli\\Tests\\Fixtures\\TypeScript\\Events\\Announcement', (event) => {
+	expectType<Equal<typeof event, { message: string }>>();
+});
+// @ts-expect-error an event that is not broadcast on the channel
+subscribe(echo, 'announcements').listen('order.status', () => {});
+// @ts-expect-error the channel's parameters are required here too
+subscribe(echo, 'rooms.{room}');

@@ -30,7 +30,7 @@ final readonly class TypeScriptFileCompiler
         $module = Str::studly($file->name);
         $definitions = "{$module}Routes";
         $referenced = array_values(array_filter(array_merge(...array_map(static fn (Route $route): array => [$route->request, $route->response], $file->routes))));
-        $imports = self::imports($file, $this->config->importAliases(), [
+        $imports = self::imports($file->directory, $file->runtime, $this->config->importAliases(), [
             DataType::runtime('NamesFor'),
             DataType::runtime('ParamsOf'),
             DataType::runtime('ResponsesOf'),
@@ -127,13 +127,13 @@ final readonly class TypeScriptFileCompiler
      *
      * @param  list<DataType>  $types
      */
-    private static function imports(File $file, ImportAliases $aliases, array $types): string
+    public static function imports(string $directory, string $runtime, ImportAliases $aliases, array $types): string
     {
         $lines = [];
 
         foreach (DataType::merge(...$types) as $source => $names) {
-            $source = $source === DataType::RUNTIME ? join_paths($file->runtime, RuntimeExporter::MODULE) : $source;
-            $lines[] = 'import type { '.implode(', ', $names)." } from '".$aliases->importPath($file->directory, $source)."';";
+            $source = $source === DataType::RUNTIME ? join_paths($runtime, RuntimeExporter::MODULE) : $source;
+            $lines[] = 'import type { '.implode(', ', $names)." } from '".$aliases->importPath($directory, $source)."';";
         }
 
         return implode("\n", $lines);

@@ -29,7 +29,7 @@ const load = (module) => {
 	return import(pathToFileURL(join(build, `${module}.mjs`)).href);
 };
 
-const { RouteService, createRoute, serializeQuery, flattenParameters, requester, url, urlFunction, setRootUrl, isValidationErrors } = await load('stoli');
+const { RouteService, createRoute, serializeQuery, flattenParameters, requester, url, urlFunction, setRootUrl, isValidationErrors, createBroadcast } = await load('stoli');
 const { createRouter, StoliHttpError } = await load('stoli-fetch');
 const { createRouter: createAxiosRouter } = await load('stoli-axios');
 const { default: axios } = await import(axiosUrl);
@@ -332,6 +332,35 @@ assert.deepStrictEqual(usersUpdate.form({ user: 1 }), { action: 'https://app.tes
 const anyOf = urlFunction('search', { uri: 'search', host: null, methods: ['get', 'post'] });
 assert.deepStrictEqual(anyOf.form('get', { q: 'x' }), { action: '/search?q=x', method: 'get' });
 assert.throws(() => anyOf.definition({ q: 'x' }), /does not answer to \[object Object\]/);
+
+// Broadcast channels are named with their parameters filled in, and joined the way their type says
+const { channel, subscribe } = createBroadcast({ 'orders.{order}': 'private', 'rooms.{room}': 'presence', news: 'public' });
+assert.strictEqual(channel('orders.{order}', { order: 7 }), 'orders.7');
+assert.strictEqual(channel('news'), 'news');
+assert.throws(() => channel('orders.{order}', {}), /Missing required parameter "order" for channel: orders\.\{order\}/);
+
+const joined = [];
+const fakeEcho = Object.fromEntries(
+	['channel', 'private', 'join'].map((method) => [
+		method,
+		(name) => ({
+			listen: (event, callback) => joined.push([method, name, 'listen', event, callback]),
+			stopListening: (event, callback) => joined.push([method, name, 'stop', event, callback]),
+		}),
+	]),
+);
+const onShipped = () => {};
+const order = subscribe(fakeEcho, 'orders.{order}', { order: 7 }).listen('App\\Events\\OrderShipped', onShipped).stopListening('order.status');
+assert.strictEqual(order.name, 'orders.7');
+subscribe(fakeEcho, 'rooms.{room}', { room: 'lobby' }).listen('message', onShipped);
+subscribe(fakeEcho, 'news').listen('posted', onShipped);
+assert.deepStrictEqual(joined, [
+	['private', 'orders.7', 'listen', '.App\\Events\\OrderShipped', onShipped],
+	['private', 'orders.7', 'stop', '.order.status', undefined],
+	['join', 'rooms.lobby', 'listen', '.message', onShipped],
+	['channel', 'news', 'listen', '.posted', onShipped],
+]);
+assert.throws(() => subscribe(fakeEcho, 'nope'), /Not found channel: nope/);
 
 // A failed validation is recognized by its body, for both routers
 const invalid = { message: 'The name field is required.', errors: { name: ['The name field is required.'] } };

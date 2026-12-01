@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace StubbeDev\LaravelStoli;
 
 use BackedEnum;
+use Closure;
 use Illuminate\Contracts\Config\Repository;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Routing\Route as LaravelRoute;
@@ -12,6 +13,7 @@ use Illuminate\Support\Enumerable;
 use PHPStan\PhpDocParser\Ast\ConstExpr\ConstExprFloatNode;
 use PHPStan\PhpDocParser\Ast\ConstExpr\ConstExprIntegerNode;
 use PHPStan\PhpDocParser\Ast\ConstExpr\ConstExprStringNode;
+use PHPStan\PhpDocParser\Ast\PhpDoc\ParamTagValueNode;
 use PHPStan\PhpDocParser\Ast\Type\ArrayShapeNode;
 use PHPStan\PhpDocParser\Ast\Type\ArrayTypeNode;
 use PHPStan\PhpDocParser\Ast\Type\ConstTypeNode;
@@ -30,6 +32,8 @@ use PHPStan\PhpDocParser\ParserConfig;
 use ReflectionClass;
 use ReflectionMethod;
 use ReflectionNamedType;
+use ReflectionParameter;
+use ReflectionProperty;
 use ReflectionType;
 use ReflectionUnionType;
 use StubbeDev\LaravelStoli\Compilers\TypeScript;
@@ -158,9 +162,19 @@ final class SpatieDataTypeResolver
      */
     public function parameters(LaravelRoute $route): array
     {
+        return $this->bound(RouteAction::of($route)?->method->getParameters() ?? [], $route->bindingFieldFor(...));
+    }
+
+    /**
+     * @param  list<ReflectionParameter>  $parameters
+     * @param  (Closure(string): ?string)|null  $field
+     * @return array<string, string> parameter => TypeScript type
+     */
+    public function bound(array $parameters, ?Closure $field = null): array
+    {
         $types = [];
 
-        foreach (RouteAction::of($route)?->method->getParameters() ?? [] as $parameter) {
+        foreach ($parameters as $parameter) {
             $type = $parameter->getType();
 
             if (! $type instanceof ReflectionNamedType) {
@@ -172,7 +186,7 @@ final class SpatieDataTypeResolver
                 $name === 'int', $name === 'float' => 'number',
                 $name === 'string' => 'string',
                 is_subclass_of($name, BackedEnum::class) => self::enumValues($name),
-                is_subclass_of($name, Model::class) => self::modelKey($name, $route->bindingFieldFor($parameter->getName())),
+                is_subclass_of($name, Model::class) => self::modelKey($name, $field === null ? null : $field($parameter->getName())),
                 default => null,
             };
 
@@ -291,10 +305,33 @@ final class SpatieDataTypeResolver
     private function returned(LaravelRoute $route): ?array
     {
         $method = RouteAction::of($route)?->method;
-        $native = $method?->getReturnType();
-        $node = $method === null ? null : (self::returnTag($method) ?? self::node($native));
 
-        if ($method === null || $node === null) {
+        return $method === null ? null : $this->returnedBy($method);
+    }
+
+    public function returnType(ReflectionMethod $method): ?DataType
+    {
+        return $this->returnedBy($method)[0] ?? null;
+    }
+
+    public function propertyType(ReflectionProperty $property): ?DataType
+    {
+        $node = self::tag($property->getDocComment(), 'var')
+            ?? ($property->isPromoted() ? self::tag($property->getDeclaringClass()->getConstructor()?->getDocComment() ?? false, 'param', $property->getName()) : null)
+            ?? self::node($property->getType());
+
+        return $node === null ? null : $this->type($node, $property->getDeclaringClass());
+    }
+
+    /**
+     * @return array{DataType, string|null}|null
+     */
+    private function returnedBy(ReflectionMethod $method): ?array
+    {
+        $native = $method->getReturnType();
+        $node = self::tag($method->getDocComment(), 'return') ?? self::node($native);
+
+        if ($node === null) {
             return null;
         }
 
@@ -574,12 +611,10 @@ final class SpatieDataTypeResolver
     }
 
     /**
-     * The type of the method's PHPDoc @return tag.
+     * @param  'return'|'var'|'param'  $tag
      */
-    private static function returnTag(ReflectionMethod $method): ?TypeNode
+    private static function tag(string|false $docComment, string $tag, ?string $parameter = null): ?TypeNode
     {
-        $docComment = $method->getDocComment();
-
         if ($docComment === false) {
             return null;
         }
@@ -593,7 +628,16 @@ final class SpatieDataTypeResolver
             return null;
         }
 
-        return ($phpDoc->getReturnTagValues()[0] ?? null)?->type;
+        $values = match ($tag) {
+            'return' => $phpDoc->getReturnTagValues(),
+            'var' => $phpDoc->getVarTagValues(),
+            'param' => array_values(array_filter(
+                $phpDoc->getParamTagValues(),
+                static fn (ParamTagValueNode $value): bool => $value->parameterName === "\${$parameter}",
+            )),
+        };
+
+        return ($values[0] ?? null)?->type;
     }
 
     private static function isData(string $class): bool

@@ -569,6 +569,88 @@ export function serializeQuery(parameters: object): string {
 	return query.toString();
 }
 
+export type ChannelType = 'public' | 'private' | 'presence';
+
+export interface ChannelDefinition {
+	params: object;
+	type: ChannelType;
+	events: string;
+}
+
+export type ChannelDefinitions = Record<string, ChannelDefinition>;
+
+export interface EchoChannel {
+	listen(event: string, callback: (payload: never) => void): unknown;
+	stopListening(event: string, callback?: (payload: never) => void): unknown;
+}
+
+export interface EchoClient {
+	channel(name: string): EchoChannel;
+	private(name: string): EchoChannel;
+	join(name: string): EchoChannel;
+}
+
+export interface BroadcastSubscription<Payloads, Events extends keyof Payloads & string> {
+	readonly name: string;
+	readonly channel: EchoChannel;
+	listen<E extends Events>(event: E, callback: (payload: Payloads[E]) => void): BroadcastSubscription<Payloads, Events>;
+	stopListening<E extends Events>(event: E, callback?: (payload: Payloads[E]) => void): BroadcastSubscription<Payloads, Events>;
+}
+
+export interface Broadcast<C extends ChannelDefinitions, P> {
+	channel<N extends keyof C & string>(name: N, ...[parameters]: Arguments<C[N]['params']>): string;
+	subscribe<N extends keyof C & string>(
+		echo: EchoClient,
+		name: N,
+		...[parameters]: Arguments<C[N]['params']>
+	): BroadcastSubscription<P, C[N]['events'] & keyof P & string>;
+}
+
+const CHANNEL_PLACEHOLDER = /{([^}]*)}/g;
+
+export function createBroadcast<C extends ChannelDefinitions, P>(types: { readonly [N in keyof C]: C[N]['type'] }): Broadcast<C, P> {
+	const channel = (name: string, parameters: object = {}): string =>
+		name.replace(CHANNEL_PLACEHOLDER, (_, key: string) => {
+			const value: unknown = Object.hasOwn(parameters, key) ? (parameters as Record<string, unknown>)[key] : undefined;
+
+			if (value === null || value === undefined) {
+				throw new Error(`Missing required parameter "${key}" for channel: ${name}`);
+			}
+
+			return String(value);
+		});
+
+	const subscribe = (echo: EchoClient, name: string, parameters?: object): BroadcastSubscription<P, keyof P & string> => {
+		const resolved = channel(name, parameters);
+		const type: ChannelType | undefined = Object.hasOwn(types, name) ? types[name] : undefined;
+		const joined =
+			type === 'presence' ? echo.join(resolved) : type === 'private' ? echo.private(resolved) : type === 'public' ? echo.channel(resolved) : undefined;
+
+		if (joined === undefined) {
+			throw new Error(`Not found channel: ${name}`);
+		}
+
+		const subscription: BroadcastSubscription<P, keyof P & string> = {
+			name: resolved,
+			channel: joined,
+			listen(event, callback) {
+				joined.listen(`.${event}`, callback);
+
+				return subscription;
+			},
+			stopListening(event, callback) {
+				joined.stopListening(`.${event}`, callback);
+
+				return subscription;
+			},
+		};
+
+		return subscription;
+	};
+
+	return { channel, subscribe } as Broadcast<C, P>;
+}
+
 /**
  * A page link of a length-aware paginator.
  */

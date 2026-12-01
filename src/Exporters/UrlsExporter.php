@@ -18,9 +18,10 @@ use function Illuminate\Filesystem\join_paths;
 
 /**
  * With the `urls` option on, `<module>.urls.ts` next to each route file: a function per
- * route building its URL, which a bundler leaves out when it is not used. The route data
- * sits in the function itself, and the types come from the route file, imported as
- * types only, so nothing else is pulled in.
+ * route building its URL, and through its `definition` and `form` the URL with its HTTP
+ * method, which a bundler leaves out when it is not used. The route data sits in the
+ * function itself, and the types come from the route file, imported as types only, so
+ * nothing else is pulled in.
  */
 final readonly class UrlsExporter
 {
@@ -50,7 +51,7 @@ final readonly class UrlsExporter
 
     private static function compile(File $file, ImportAliases $aliases): string
     {
-        $params = Str::studly($file->name).'RouteParams';
+        $definitions = Str::studly($file->name).'Routes';
         $stoli = $aliases->importPath($file->directory, join_paths($file->runtime, RuntimeExporter::MODULE));
         $routes = $aliases->importPath($file->directory, $file->path());
         $taken = [];
@@ -67,20 +68,19 @@ final readonly class UrlsExporter
             $name = TypeScript::string($route->name);
             $methods = strtoupper(implode('|', $route->methods));
             $doc = str_replace('*/', '*\/', trim("{$methods} {$route->uri}"));
-            $literal = TypeScriptFileCompiler::route($route, 1);
+            $literal = TypeScriptFileCompiler::route($route);
 
             $functions[] = <<<TS
             /** {$doc} */
-            export const {$candidate} = (...[parameters]: Arguments<{$params}[{$name}]>): string =>
-            	url({$name}, {$literal}, parameters);
+            export const {$candidate} = /* @__PURE__ */ urlFunction<{$definitions}[{$name}]>({$name}, {$literal});
             TS;
         }
 
         $body = implode("\n\n", $functions);
 
         return <<<TS
-        import { url, type Arguments } from '{$stoli}';
-        import type { {$params} } from '{$routes}';
+        import { urlFunction } from '{$stoli}';
+        import type { {$definitions} } from '{$routes}';
 
         {$body}
 

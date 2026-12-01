@@ -82,19 +82,23 @@ final class TypeScriptFileCompilerTest extends TestCase
         	'users.show': {
         		host: 'https://app.test',
         		uri: 'api/users/{user}',
+        		methods: ['get'],
         	},
         	'users.store': {
         		host: 'https://app.test',
         		uri: 'api/users',
+        		methods: ['post'],
         	},
         	'posts.index': {
         		host: null,
         		uri: 'posts/{page?}',
+        		methods: ['get', 'delete'],
         	},
         	'tenant.home': {
         		host: 'https://{account}.app.test',
         		uri: 'home',
         		domain: true,
+        		methods: [],
         	},
         };
 

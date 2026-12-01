@@ -29,7 +29,7 @@ const load = (module) => {
 	return import(pathToFileURL(join(build, `${module}.mjs`)).href);
 };
 
-const { RouteService, createRoute, serializeQuery, flattenParameters, requester, url, setRootUrl, isValidationErrors } = await load('stoli');
+const { RouteService, createRoute, serializeQuery, flattenParameters, requester, url, urlFunction, setRootUrl, isValidationErrors } = await load('stoli');
 const { createRouter, StoliHttpError } = await load('stoli-fetch');
 const { createRouter: createAxiosRouter } = await load('stoli-axios');
 const { default: axios } = await import(axiosUrl);
@@ -37,12 +37,13 @@ const { createQueries } = await load('stoli-tanstack');
 const { QueryClient } = await import(pathToFileURL(dependencies.resolve('@tanstack/query-core')).href);
 
 const routes = {
-	'users.show': { uri: 'users/{user}', host: null },
-	'files.show': { uri: 'files/{path}', host: null },
-	'posts.index': { uri: 'posts/{page?}', host: null },
-	'tenant.home': { uri: '{tenant}/home', host: null },
-	search: { uri: 'search', host: null },
-	'tenant.dashboard': { uri: 'dashboard', host: 'https://{account}.example.test', domain: true },
+	'users.show': { uri: 'users/{user}', host: null, methods: ['get'] },
+	'users.update': { uri: 'users/{user}', host: null, methods: ['put'] },
+	'files.show': { uri: 'files/{path}', host: null, methods: ['get'] },
+	'posts.index': { uri: 'posts/{page?}', host: null, methods: ['get'] },
+	'tenant.home': { uri: '{tenant}/home', host: null, methods: ['get'] },
+	search: { uri: 'search', host: null, methods: ['get', 'post'] },
+	'tenant.dashboard': { uri: 'dashboard', host: 'https://{account}.example.test', domain: true, methods: ['get'] },
 };
 const route = createRoute({ routes });
 
@@ -104,6 +105,19 @@ assert.strictEqual(proxied('tenant.dashboard', { account: 'acme' }), 'https://ac
 // rootUrl with or without a trailing slash
 assert.strictEqual(new RouteService({ routes, rootUrl: 'https://api.test/' }).generateFullURL('search'), 'https://api.test/search');
 assert.strictEqual(new RouteService({ routes, rootUrl: 'https://api.test' }).generateFullURL('search'), 'https://api.test/search');
+
+// A route's URL comes with its method; one answering to several takes the method first
+assert.deepStrictEqual(route.definition('users.show', { user: 1, tab: 'x' }), { url: '/users/1?tab=x', method: 'get' });
+assert.deepStrictEqual(route.definition('search', 'post', { q: 'x' }), { url: '/search?q=x', method: 'post' });
+assert.deepStrictEqual(proxied.definition('search', 'get'), { url: 'http://localhost:8000/search', method: 'get' });
+assert.throws(() => route.definition('search', 'delete'), /Route search does not answer to delete, only to: get, post/);
+assert.throws(() => route.definition('nope'), /Not found route: nope/);
+
+// A form sends GET and POST itself, and any other method as a POST spoofing it
+assert.deepStrictEqual(route.form('users.show', { user: 1 }), { action: '/users/1', method: 'get' });
+assert.deepStrictEqual(route.form('search', 'post'), { action: '/search', method: 'post' });
+assert.deepStrictEqual(route.form('users.update', { user: 1 }), { action: '/users/1?_method=PUT', method: 'post' });
+assert.deepStrictEqual(new RouteService({ routes }).form('users.update', { user: 1, tab: 'x' }), { action: '/users/1?tab=x&_method=PUT', method: 'post' });
 
 // A missing required parameter throws instead of shipping a literal {user} in the URL
 assert.throws(() => route('users.show', {}), /Missing required parameter "user" for route: users\.show/);
@@ -299,7 +313,7 @@ await checkHooks(
 );
 
 // The per-route URL functions build on url(), which setRootUrl() points elsewhere
-const show = { uri: 'users/{user}', host: 'https://app.test' };
+const show = { uri: 'users/{user}', host: 'https://app.test', methods: ['get'] };
 assert.strictEqual(url('users.show', show, { user: 1, q: 'x' }), 'https://app.test/users/1?q=x');
 setRootUrl('http://localhost:8000');
 assert.strictEqual(url('users.show', show, { user: 1 }), 'http://localhost:8000/users/1');
@@ -307,6 +321,17 @@ assert.strictEqual(url('tenant.dashboard', routes['tenant.dashboard'], { account
 setRootUrl(null);
 assert.strictEqual(url('users.show', show, { user: 1 }), 'https://app.test/users/1');
 assert.throws(() => url('users.show', show), /Missing required parameter "user"/);
+
+// A URL function builds its URL, and its URL with the method or as a form, on the same root
+const usersUpdate = urlFunction('users.update', { uri: 'users/{user}', host: 'https://app.test', methods: ['put'] });
+assert.strictEqual(usersUpdate({ user: 1 }), 'https://app.test/users/1');
+setRootUrl('http://localhost:8000');
+assert.deepStrictEqual(usersUpdate.definition({ user: 1 }), { url: 'http://localhost:8000/users/1', method: 'put' });
+setRootUrl(null);
+assert.deepStrictEqual(usersUpdate.form({ user: 1 }), { action: 'https://app.test/users/1?_method=PUT', method: 'post' });
+const anyOf = urlFunction('search', { uri: 'search', host: null, methods: ['get', 'post'] });
+assert.deepStrictEqual(anyOf.form('get', { q: 'x' }), { action: '/search?q=x', method: 'get' });
+assert.throws(() => anyOf.definition({ q: 'x' }), /does not answer to \[object Object\]/);
 
 // A failed validation is recognized by its body, for both routers
 const invalid = { message: 'The name field is required.', errors: { name: ['The name field is required.'] } };

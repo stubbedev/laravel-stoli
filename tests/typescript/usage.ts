@@ -5,7 +5,7 @@
  * Every `@ts-expect-error` is a call that must be rejected; tsc fails when one of them
  * type-checks after all, so a type that loosens is caught as surely as one that breaks.
  */
-import { createRoute, RouteService, type CursorPaginated, type Paginated } from './build/stoli';
+import { createRoute, RouteService, type CursorPaginated, type Endpoint, type FormTarget, type Paginated } from './build/stoli';
 import routes, {
 	type ApiDeleteRouteName,
 	type ApiRouteStatus,
@@ -21,7 +21,7 @@ import routes, {
 import { Stoli } from './build/router';
 import { stoliKey, stoliQuery } from './build/api.query';
 import { QueryClient, QueryObserver } from '@tanstack/query-core';
-import { usersShow, postsIndex, tenantDashboard } from './build/api.urls';
+import { usersShow, usersUpdate, postsIndex, search, tenantDashboard } from './build/api.urls';
 import { StubbeDev as Constants } from './build/constants';
 
 type RequiredKeys<T> = { [K in keyof T]-?: {} extends Pick<T, K> ? never : K }[keyof T];
@@ -126,6 +126,24 @@ usersShow({ user: 'x' });
 // @ts-expect-error nor may a required parameter be left out
 usersShow();
 
+// A URL function also gives its URL with the method, and the attributes of a form calling it
+expectType<Equal<ReturnType<typeof usersShow.definition>, { url: string; method: 'get' }>>();
+expectType<Equal<typeof usersUpdate.form<'put'>, (...args: [parameters: ApiRouteParams['users.update']]) => FormTarget<'put'>>>();
+const update = usersUpdate.form({ user: 1, name: 'x' });
+expectType<Equal<typeof update.method, 'post'>>();
+expectType<Equal<typeof usersShow.form extends (...args: never[]) => FormTarget<'get'> ? true : false, true>>();
+// @ts-expect-error a route answering to one method takes no method
+usersShow.definition('get', { user: 1 });
+// A route answering to several methods takes the one meant first, typed to those
+const searched = search.definition('post', { scope: 'all' });
+expectType<Equal<typeof searched, Endpoint<'post'>>>();
+expectType<Equal<typeof search.form<'get'> extends (...args: never[]) => FormTarget<'get'> ? true : false, true>>();
+expectType<Equal<ReturnType<typeof search.form<'post'>>['method'], 'post'>>();
+// @ts-expect-error it does not answer to every method
+search.definition('delete', { scope: 'all' });
+// @ts-expect-error nor may the method be left out
+search.definition({ scope: 'all' });
+
 // Responses resolve per route, through collections, pagination and nested generics
 expectType<Equal<ApiRouteResponse['users.show'], User>>();
 expectType<Equal<ApiRouteResponse['users.index'], User[]>>();
@@ -179,7 +197,26 @@ route('users.store', { name: 1 });
 // @ts-expect-error and with a Data type, a misspelled field is not a query parameter
 route('users.store', { name: 'x', nmae: 'y' });
 
+// route() and the service give a route's URL with its method too
+expectType<Equal<ReturnType<typeof route.definition<'users.show'>>, Endpoint<'get'>>>();
+const shown = route.definition('users.show', { user: 1 });
+expectType<Equal<typeof shown, Endpoint<'get'>>>();
+const spoofed = route.form('store.cart.remove', { product_id: 1 });
+expectType<Equal<typeof spoofed, FormTarget<'delete'>>>();
+expectType<Equal<typeof spoofed.method, 'post'>>();
+const posted = route.definition('search', 'post', { scope: 'all' });
+expectType<Equal<typeof posted, Endpoint<'post'>>>();
+// @ts-expect-error a route answering to several methods needs the method
+route.definition('search', { scope: 'all' });
+// @ts-expect-error typed to the ones it answers to
+route.form('search', 'put', { scope: 'all' });
+// @ts-expect-error a route answering to one method takes none
+route.definition('users.show', 'get', { user: 1 });
+
 const service = new RouteService({ routes });
+const definition = service.definition('search', 'get', { scope: 'all' });
+expectType<Equal<typeof definition, Endpoint<'get'>>>();
+expectType<Equal<ReturnType<typeof service.form<'users.update'>>, FormTarget<'put'>>>();
 const { url, rest } = service.resolve('users.update', { user: 1, name: 'x', admin: true });
 expectType<Equal<typeof url, string>>();
 expectType<Equal<typeof rest, Record<string, unknown>>>();

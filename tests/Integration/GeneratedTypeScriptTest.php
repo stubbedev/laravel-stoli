@@ -69,6 +69,7 @@ final class GeneratedTypeScriptTest extends TestCase
         $router->get('api/kinds/{kind}', static fn () => [])->whereIn('kind', ['a', 'b'])->name('kinds.show');
         $router->get('api/versions/{version}', static fn () => [])->whereIn('version', ['1', '2'])->name('versions.show');
         $router->get('api/posts/{page?}', static fn () => [])->name('posts.index');
+        $router->match(['get', 'post'], 'api/search/{scope}', static fn () => [])->name('search');
         foreach (['wrappedNull', 'wrappedEnum', 'wrappedNested', 'wrappedUntagged', 'keyed', 'collection', 'shape', 'maybe', 'nothing'] as $method) {
             $router->get("api/shapes/{$method}", [UserController::class, $method])->name("shapes.{$method}");
         }

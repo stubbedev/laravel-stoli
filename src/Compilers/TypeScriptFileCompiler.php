@@ -92,6 +92,7 @@ final readonly class TypeScriptFileCompiler
             'uri' => TypeScript::string($route->uri),
             // Tells the route service not to swap this host for a rootUrl.
             'domain' => $route->domain ? 'true' : null,
+            'methods' => '['.implode(', ', array_map(TypeScript::string(...), $route->methods)).']',
         ]), $depth);
     }
 

@@ -95,8 +95,8 @@ final class ImportAliasesTest extends TestCase
         self::assertStringStartsWith("import type { NamesFor, ParamsOf, ResponsesOf, RouteMap, StatusesOf } from '@/src/@types/stoli';", $files["$admin/admin.ts"]);
         self::assertStringStartsWith("import { createRouter } from '@/src/@types/stoli-axios';\nimport routes from '@/src/@types/store';", $files["$types/store.router.ts"]);
         self::assertStringStartsWith("import { createRouter } from '@/src/@types/stoli-axios';\nimport routes from '@/src/admin/admin';", $files["$admin/admin.router.ts"]);
-        self::assertStringStartsWith("import { url, type Arguments } from '@/src/@types/stoli';\nimport type { StoreRouteParams } from '@/src/@types/store';", $files["$types/store.urls.ts"]);
-        self::assertStringStartsWith("import { url, type Arguments } from '@/src/@types/stoli';\nimport type { PagesRouteParams } from '@/src/@types/pages';", $files["$types/pages.urls.ts"]);
+        self::assertStringStartsWith("import { urlFunction } from '@/src/@types/stoli';\nimport type { StoreRoutes } from '@/src/@types/store';", $files["$types/store.urls.ts"]);
+        self::assertStringStartsWith("import { urlFunction } from '@/src/@types/stoli';\nimport type { PagesRoutes } from '@/src/@types/pages';", $files["$types/pages.urls.ts"]);
 
         foreach ($files as $path => $contents) {
             if (str_starts_with($path, self::tmp().'/frontend/')) {
@@ -111,7 +111,7 @@ final class ImportAliasesTest extends TestCase
         $outside = self::tmp().'/resources';
 
         self::assertStringStartsWith("import { createRouter } from '@/src/@types/stoli-axios';\nimport routes from './outside';", $files["$outside/outside.router.ts"]);
-        self::assertStringStartsWith("import { url, type Arguments } from '@/src/@types/stoli';\nimport type { OutsideRouteParams } from './outside';", $files["$outside/outside.urls.ts"]);
+        self::assertStringStartsWith("import { urlFunction } from '@/src/@types/stoli';\nimport type { OutsideRoutes } from './outside';", $files["$outside/outside.urls.ts"]);
     }
 
     public function test_without_aliases_the_output_is_the_same_as_without_the_option(): void

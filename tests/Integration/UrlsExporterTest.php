@@ -67,14 +67,14 @@ final class UrlsExporterTest extends TestCase
     {
         $output = $this->publish();
 
-        self::assertStringContainsString("import { url, type Arguments } from './stoli';\nimport type { ApiRouteParams } from './api';", $output);
+        self::assertStringContainsString("import { urlFunction } from './stoli';\nimport type { ApiRoutes } from './api';", $output);
         self::assertStringContainsString(<<<'TS'
         /** GET users/{user} */
-        export const usersShow = (...[parameters]: Arguments<ApiRouteParams['users.show']>): string =>
-        	url('users.show', {
-        		host: 'https://app.test',
-        		uri: 'users/{user}',
-        	}, parameters);
+        export const usersShow = /* @__PURE__ */ urlFunction<ApiRoutes['users.show']>('users.show', {
+        	host: 'https://app.test',
+        	uri: 'users/{user}',
+        	methods: ['get'],
+        });
         TS, $output);
     }
 

@@ -219,6 +219,31 @@ usersShow({ user: 1 });              // "https://example.com/api/users/1"
 setRootUrl("http://localhost:8000"); // e.g. for a dev proxy
 ```
 
+### URL and method
+
+Code that needs a route's method with its URL, such as an HTML `<form>`, `navigator.sendBeacon`
+or another HTTP client, takes both from the route instead of restating the method:
+
+```typescript
+usersUpdate.definition({ user: 1 }); // { url: "https://example.com/api/users/1", method: "put" }
+usersUpdate.form({ user: 1 });       // { action: "https://example.com/api/users/1?_method=PUT", method: "post" }
+usersShow.form({ user: 1 });         // { action: "https://example.com/api/users/1", method: "get" }
+```
+
+`method` is a literal of the verbs the route answers to. `form` gives the `action` and `method`
+attributes of a form: a form only sends GET and POST, so any other method goes as a POST with
+`_method` in the query, which Laravel's method spoofing routes back to the route. A route
+answering to several verbs (`Route::match`, `Route::any`) takes the one meant first, typed to
+those verbs:
+
+```typescript
+search.definition("post", { q: "x" }); // { url: "…/search?q=x", method: "post" }
+search.definition({ q: "x" });         // error: the method is required
+```
+
+The route service and `createRoute()` take the same arguments after the route name:
+`route.definition("users.update", { user: 1 })`, `route.form("search", "get", { q: "x" })`.
+
 ## TanStack Query
 
 ```php
@@ -301,6 +326,8 @@ App.Support.Status.Draft; // 'draft'
 | `generateFullURL(name, params?)` | the URL, with the parameters the path does not take as the query string |
 | `resolve(name, params?)` | `{ url, rest }`: the URL without a query, and the parameters left over |
 | `has(name)` | whether the route exists; narrows a `string` to a route name |
+| `definition(name, method?, params?)` | `{ url, method }`; the method only for a route answering to several, see [URL and method](#url-and-method) |
+| `form(name, method?, params?)` | `{ action, method }` for an HTML form, spoofing any method but GET and POST |
 
 `new RouteService({ routes, rootUrl })` swaps the host of every route without a domain of its
 own. A missing required parameter throws; query strings are written the way PHP's

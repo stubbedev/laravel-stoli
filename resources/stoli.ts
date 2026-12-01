@@ -6,6 +6,7 @@ export interface Route {
 	readonly host: string | null;
 	/** Set when the host is the route's own domain, which a rootUrl does not replace. */
 	readonly domain?: true;
+	readonly methods: readonly Method[];
 }
 
 /**
@@ -64,6 +65,24 @@ export type NamesFor<R extends RouteDefinitions, M extends Method> = {
 export type Arguments<P, Rest extends unknown[] = []> = Record<string, never> extends P
 	? [parameters?: P, ...Rest]
 	: [parameters: P, ...Rest];
+
+export interface Endpoint<M extends Method = Method> {
+	url: string;
+	method: M;
+}
+
+export type FormMethod<M extends Method> = M extends 'get' ? 'get' : 'post';
+
+export interface FormTarget<M extends Method = Method> {
+	action: string;
+	method: FormMethod<M>;
+}
+
+type IsUnion<T, U = T> = T extends unknown ? ([U] extends [T] ? false : true) : never;
+
+export type EndpointArguments<M extends Method, V extends M, P> = true extends IsUnion<M>
+	? [method: V, ...Arguments<P>]
+	: Arguments<P>;
 
 /**
  * A Data object as a request takes it, from the type generated for what it responds with.
@@ -193,10 +212,49 @@ export function setRootUrl(rootUrl: string | null): void {
  * a bundle only holds the routes it uses.
  */
 export function url(name: string, route: Route, parameters: object = {}): string {
-	const resolved = resolveRoute(name, route, parameters, defaultRootUrl);
+	return fullUrl(name, route, parameters, defaultRootUrl);
+}
+
+function fullUrl(name: string, route: Route, parameters: object | undefined, rootUrl: string | null): string {
+	const resolved = resolveRoute(name, route, parameters, rootUrl);
 	const query = serializeQuery(resolved.rest);
 
 	return query === '' ? resolved.url : `${resolved.url}?${query}`;
+}
+
+export function endpoint(name: string, route: Route, args: readonly unknown[], rootUrl: string | null = defaultRootUrl): Endpoint {
+	const several = route.methods.length > 1;
+	const method = several ? args[0] : route.methods[0];
+
+	if (!route.methods.some((answered) => answered === method)) {
+		throw new Error(`Route ${name} does not answer to ${String(method)}, only to: ${route.methods.join(', ')}`);
+	}
+
+	return { url: fullUrl(name, route, (several ? args[1] : args[0]) as object | undefined, rootUrl), method: method as Method };
+}
+
+export function formTarget({ url, method }: Endpoint): FormTarget {
+	if (method === 'get' || method === 'post') {
+		return { action: url, method };
+	}
+
+	return { action: `${url}${url.includes('?') ? '&' : '?'}_method=${method.toUpperCase()}`, method: 'post' };
+}
+
+export interface UrlFunction<D extends RouteDefinition> {
+	(...[parameters]: Arguments<D['params']>): string;
+	definition<V extends D['methods'] = D['methods']>(...args: EndpointArguments<D['methods'], V, D['params']>): Endpoint<V>;
+	form<V extends D['methods'] = D['methods']>(...args: EndpointArguments<D['methods'], V, D['params']>): FormTarget<V>;
+}
+
+export function urlFunction<D extends RouteDefinition>(name: string, route: Route): UrlFunction<D> {
+	const build = (parameters?: object): string => url(name, route, parameters);
+	const definition = (...args: unknown[]): Endpoint => endpoint(name, route, args);
+
+	return Object.assign(build, {
+		definition,
+		form: (...args: unknown[]): FormTarget => formTarget(definition(...args)),
+	}) as unknown as UrlFunction<D>;
 }
 
 export class RouteService<R extends RouteDefinitions = RouteDefinitions> {
@@ -217,10 +275,21 @@ export class RouteService<R extends RouteDefinitions = RouteDefinitions> {
 	 * Throws when the route is unknown or a required parameter is missing.
 	 */
 	generateFullURL<N extends RouteName<R>>(name: N, ...[parameters]: Arguments<R[N]['params']>): string {
-		const resolved = this.#resolve(name, parameters);
-		const query = serializeQuery(resolved.rest);
+		return fullUrl(name, this.#route(name), parameters, this.#rootUrl);
+	}
 
-		return query === '' ? resolved.url : `${resolved.url}?${query}`;
+	definition<N extends RouteName<R>, V extends R[N]['methods'] = R[N]['methods']>(
+		name: N,
+		...args: EndpointArguments<R[N]['methods'], V, R[N]['params']>
+	): Endpoint<V> {
+		return endpoint(name, this.#route(name), args, this.#rootUrl) as Endpoint<V>;
+	}
+
+	form<N extends RouteName<R>, V extends R[N]['methods'] = R[N]['methods']>(
+		name: N,
+		...args: EndpointArguments<R[N]['methods'], V, R[N]['params']>
+	): FormTarget<V> {
+		return formTarget(endpoint(name, this.#route(name), args, this.#rootUrl)) as FormTarget<V>;
 	}
 
 	/**
@@ -232,17 +301,27 @@ export class RouteService<R extends RouteDefinitions = RouteDefinitions> {
 	}
 
 	#resolve(name: string, parameters: object = {}): Resolved {
+		return resolveRoute(name, this.#route(name), parameters, this.#rootUrl);
+	}
+
+	#route(name: string): Route {
 		const route = this.has(name) ? this.#routes[name] : undefined;
 
 		if (route === undefined) {
 			throw new Error(`Not found route: ${name}`);
 		}
 
-		return resolveRoute(name, route, parameters, this.#rootUrl);
+		return route;
 	}
 }
 
 export default RouteService;
+
+export interface RouteFunction<R extends RouteDefinitions> {
+	<N extends RouteName<R>>(name: N, ...parameters: Arguments<R[N]['params']>): string;
+	definition: RouteService<R>['definition'];
+	form: RouteService<R>['form'];
+}
 
 /**
  * A standalone `route()` function, typed by the generated routes it is given.
@@ -252,14 +331,15 @@ export default RouteService;
  * import routes from './api';
  *
  * const route = createRoute({ routes });
- * route('users.show', { user: 1 }); // → '/users/1'
+ * route('users.show', { user: 1 });            // → '/users/1'
+ * route.definition('users.update', { user: 1 }); // → { url: '/users/1', method: 'put' }
  */
-export function createRoute<R extends RouteDefinitions>(
-	config: StoliConfig<R>,
-): <N extends RouteName<R>>(name: N, ...parameters: Arguments<R[N]['params']>) => string {
+export function createRoute<R extends RouteDefinitions>(config: StoliConfig<R>): RouteFunction<R> {
 	const service = new RouteService(config);
+	const route = <N extends RouteName<R>>(name: N, ...parameters: Arguments<R[N]['params']>): string =>
+		service.generateFullURL(name, ...parameters);
 
-	return (name, ...parameters) => service.generateFullURL(name, ...parameters);
+	return Object.assign(route, { definition: service.definition.bind(service), form: service.form.bind(service) });
 }
 
 /**

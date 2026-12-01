@@ -91,6 +91,8 @@ for scenario in "${SCENARIOS[@]}"; do
         [[ -f "$GENERATED/$file" ]] || fail "$file was not generated"
     done
 
+    ! grep -q "'internal'" "$GENERATED/api.ts" || fail "a route with #[StoliIgnore] was generated"
+
     if [[ "$E2E_CLIENT" == "none" ]]; then
         [[ ! -e "$GENERATED/router.ts" ]] || fail "a router was generated without a client"
     else

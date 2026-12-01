@@ -15,6 +15,7 @@ use App\Http\Requests\StoreArticleRequest;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Spatie\LaravelData\PaginatedDataCollection;
+use StubbeDev\LaravelStoli\Attributes\StoliIgnore;
 
 /**
  * The routes the generated clients are tested against, end to end.
@@ -115,6 +116,9 @@ final class E2eController
     }
 
     public function remove(int $product): void {}
+
+    #[StoliIgnore]
+    public function internal(): void {}
 
     /**
      * What Laravel's own route() builds, to compare the generated URLs against.

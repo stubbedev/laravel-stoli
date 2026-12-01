@@ -9,7 +9,6 @@ use Illuminate\Contracts\Config\Repository;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Routing\Route as LaravelRoute;
 use Illuminate\Support\Enumerable;
-use Illuminate\Support\Str;
 use PHPStan\PhpDocParser\Ast\ConstExpr\ConstExprFloatNode;
 use PHPStan\PhpDocParser\Ast\ConstExpr\ConstExprIntegerNode;
 use PHPStan\PhpDocParser\Ast\ConstExpr\ConstExprStringNode;
@@ -133,7 +132,7 @@ final class SpatieDataTypeResolver
      */
     public function request(LaravelRoute $route): ?DataType
     {
-        foreach (self::action($route)?->getParameters() ?? [] as $parameter) {
+        foreach (RouteAction::of($route)?->method->getParameters() ?? [] as $parameter) {
             $type = $parameter->getType();
             $class = $type instanceof ReflectionNamedType && ! $type->isBuiltin() ? $type->getName() : null;
 
@@ -161,7 +160,7 @@ final class SpatieDataTypeResolver
     {
         $types = [];
 
-        foreach (self::action($route)?->getParameters() ?? [] as $parameter) {
+        foreach (RouteAction::of($route)?->method->getParameters() ?? [] as $parameter) {
             $type = $parameter->getType();
 
             if (! $type instanceof ReflectionNamedType) {
@@ -291,7 +290,7 @@ final class SpatieDataTypeResolver
      */
     private function returned(LaravelRoute $route): ?array
     {
-        $method = self::action($route);
+        $method = RouteAction::of($route)?->method;
         $native = $method?->getReturnType();
         $node = $method === null ? null : (self::returnTag($method) ?? self::node($native));
 
@@ -311,27 +310,6 @@ final class SpatieDataTypeResolver
             : $this->outerClass($node, $context);
 
         return [$type, $class];
-    }
-
-    private static function action(LaravelRoute $route): ?ReflectionMethod
-    {
-        $action = $route->getAction('uses');
-
-        if (! is_string($action)) {
-            return null;
-        }
-
-        $controller = Str::before($action, '@');
-
-        if (! class_exists($controller)) {
-            return null;
-        }
-
-        try {
-            return new ReflectionMethod($controller, str_contains($action, '@') ? Str::after($action, '@') : '__invoke');
-        } catch (Throwable) {
-            return null;
-        }
     }
 
     /**

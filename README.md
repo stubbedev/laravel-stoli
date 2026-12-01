@@ -343,6 +343,24 @@ is imported relatively.
 | `path` | the transformer output | where the file is written |
 | `standalone` | `false` | its own file even when `split` is off, and no router or query options (e.g. a SPA's pages) |
 
+### Leaving routes out
+
+When a module's `match` and `names` cannot express an exclusion, put `#[StoliIgnore]` on the
+controller method, or on the controller class for every route it serves. An ignored route is
+left out of every module, the router, the URL functions and the query options, and
+`stoli:generate --check` treats it like a route that does not exist.
+
+```php
+use StubbeDev\LaravelStoli\Attributes\StoliIgnore;
+
+#[StoliIgnore]                                 // never generated
+#[StoliIgnore(when: 'local')]                  // left out in the local environment only
+#[StoliIgnore(unless: ['local', 'staging'])]   // generated in local and staging only
+```
+
+`when` and `unless` take environment names or `Str::is` patterns, matched against
+`app()->environment()` the way `app()->environment('local')` matches them.
+
 ## Upgrading from 0.x
 
 - spatie/laravel-data 4 is required.

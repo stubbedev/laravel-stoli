@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace StubbeDev\LaravelStoli;
 
+use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Routing\Route as LaravelRoute;
 use Illuminate\Routing\Router as LaravelRouter;
 use StubbeDev\LaravelStoli\Compilers\ConstraintTypeMapper;
@@ -24,6 +25,7 @@ final readonly class FileRouteBuilder
         private ModulesProvider $provider,
         private SpatieDataTypeResolver $types,
         private StoliConfig $config,
+        private Application $app,
         private ConstraintTypeMapper $constraints = new ConstraintTypeMapper,
     ) {}
 
@@ -35,12 +37,13 @@ final readonly class FileRouteBuilder
     public function files(): array
     {
         $routes = [];
+        $environment = $this->app->environment();
 
         foreach ($this->router->getRoutes()->getRoutes() as $route) {
             $name = $route->getName();
 
             // Group names Laravel leaves on unnamed routes end with a dot and are skipped too.
-            if ($name !== null && $name !== '' && ! str_ends_with($name, '.')) {
+            if ($name !== null && $name !== '' && ! str_ends_with($name, '.') && ! (RouteAction::of($route)?->ignored($environment) ?? false)) {
                 $routes[$name] ??= $route;
             }
         }

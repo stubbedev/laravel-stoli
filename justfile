@@ -2,7 +2,7 @@ current_dir := justfile_directory()
 
 image := "laravel-stoli"
 
-composer_image := "composer:2.3.7"
+composer_image := "composer:2.11.3"
 
 # Default is the same as `make` used to be: build the docker image.
 default: build
@@ -58,7 +58,7 @@ test-js:
     node {{current_dir}}/tests/runtime.test.mjs
 
 # Run every end-to-end scenario in a real Laravel application, see e2e/run.sh.
-# Pick the versions, e.g. `just e2e 8.2 12 20 5.8`; `only` runs one scenario by index.
+# Pick the versions, e.g. `just e2e 8.2 12 22 5.8`; `only` runs one scenario by index.
 e2e php='8.4' laravel='12' node='22' typescript='latest' only='':
     docker build -f e2e/Dockerfile -t stoli-e2e:{{php}}-{{laravel}}-{{node}}-{{typescript}} \
         --build-arg PHP_VERSION={{php}} --build-arg LARAVEL_VERSION={{laravel}} \

@@ -1,4 +1,4 @@
-FROM php:8.4-cli
+FROM php:8.5-cli
 
 # node type-checks the generated TypeScript, see tests/Integration/GeneratedTypeScriptTest.php
 RUN apt-get update \

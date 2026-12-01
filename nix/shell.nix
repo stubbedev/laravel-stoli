@@ -4,7 +4,7 @@
     {
       devShells.default = pkgs.mkShell {
         inputsFrom = [ self'.packages.default ];
-        packages = [ pkgs.nodejs_24 ];
+        packages = [ pkgs.nodejs_26 ];
       };
     };
 }

@@ -452,7 +452,7 @@ use StubbeDev\LaravelStoli\Attributes\StoliIgnore;
 just test                  # phpunit, runtime checks, and the generated TypeScript under tsc
 just analyse               # larastan at max level
 just e2e                   # every end-to-end scenario in a real Laravel app
-just e2e 8.2 12 20 5.8     # on PHP, Laravel, Node and TypeScript versions of your choice
+just e2e 8.2 12 22 5.8     # on PHP, Laravel, Node and TypeScript versions of your choice
 ```
 
 The e2e suite installs Stoli from the working copy into a fresh Laravel application and runs
@@ -460,7 +460,7 @@ every combination of writer, split, client, mode, formatter, URL functions and q
 checks that `--check` agrees and a rerun rewrites nothing, compiles under the strictest
 compiler options, then makes real requests to `php artisan serve` and compares every URL with
 Laravel's `route()`. Watch mode is tested too. CI runs it on PHP 8.2–8.5, Laravel 12 and 13,
-Node 20–24 and TypeScript 5.8 and latest.
+Node 22–26 and TypeScript 5.8 and latest.
 
 ## License
 

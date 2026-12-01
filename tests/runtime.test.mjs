@@ -7,22 +7,41 @@
  * about what actually ships.
  */
 import assert from 'node:assert';
+import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { dirname, join } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const dependencies = createRequire(new URL('./typescript/', import.meta.url));
-const ts = dependencies('typescript');
+const tsc = join(dirname(dependencies.resolve('typescript/package.json')), 'bin', 'tsc');
 const axiosUrl = pathToFileURL(dependencies.resolve('axios')).href;
 const build = mkdtempSync(join(tmpdir(), 'stoli-runtime-'));
 process.on('exit', () => rmSync(build, { recursive: true, force: true }));
 
+const MODULES = ['stoli', 'stoli-fetch', 'stoli-axios', 'stoli-tanstack'];
+
+execFileSync(
+	process.execPath,
+	[
+		tsc,
+		'--outDir',
+		build,
+		'--target',
+		'es2022',
+		'--module',
+		'esnext',
+		'--moduleResolution',
+		'bundler',
+		'--noCheck',
+		...MODULES.map((module) => fileURLToPath(new URL(`../resources/${module}.ts`, import.meta.url))),
+	],
+	{ stdio: 'inherit' },
+);
+
 const load = (module) => {
-	const { outputText } = ts.transpileModule(readFileSync(new URL(`../resources/${module}.ts`, import.meta.url), 'utf8'), {
-		compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext },
-	});
+	const outputText = readFileSync(join(build, `${module}.js`), 'utf8');
 
 	writeFileSync(join(build, `${module}.mjs`), outputText.replaceAll("from './stoli'", "from './stoli.mjs'").replaceAll("from 'axios'", `from '${axiosUrl}'`));
 

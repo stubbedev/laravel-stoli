@@ -34,12 +34,14 @@ abstract class TestCase extends BaseTestCase
 
     protected function getEnvironmentSetUp($app): void
     {
-        $app->make('config')
-            ->set('stoli', [
-                'split' => false,
-                'modules' => static::modules(),
-                ...static::config(),
-            ]);
+        $config = $app->make('config');
+
+        $config->set('filesystems.disks.local.serve', false);
+        $config->set('stoli', [
+            'split' => false,
+            'modules' => static::modules(),
+            ...static::config(),
+        ]);
     }
 
     protected function getPackageProviders($app): array

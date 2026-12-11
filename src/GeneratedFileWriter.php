@@ -84,11 +84,12 @@ final class GeneratedFileWriter
     {
         $stale = [];
         $copies = [];
+        $formatter = $this->output->formatter;
 
         foreach ($generation->files as $file) {
             if (! $this->filesystem->isFile($file->path)) {
                 $stale[] = $file->path;
-            } elseif ($file->format && $this->output->formatter !== null) {
+            } elseif ($file->format && $formatter !== null) {
                 $copy = dirname($file->path).'/.stoli-check.'.basename($file->path);
                 $this->filesystem->put($copy, $file->contents);
                 $copies[$copy] = $file->path;
@@ -98,8 +99,8 @@ final class GeneratedFileWriter
         }
 
         try {
-            if ($copies !== []) {
-                $this->output->formatter?->format(array_keys($copies));
+            if ($formatter !== null && $copies !== []) {
+                $formatter->format(array_keys($copies));
             }
 
             foreach ($copies as $copy => $path) {

@@ -13,6 +13,7 @@ use Spatie\LaravelData\Support\DataProperty;
 use Spatie\LaravelData\Support\Validation\RuleDenormalizer;
 use Spatie\LaravelData\Support\Validation\ValidationPath;
 use StubbeDev\LaravelStoli\Items\DataType;
+use StubbeDev\LaravelStoli\PhpTypes;
 use StubbeDev\LaravelStoli\TransformedTypes;
 use ReflectionAttribute;
 use ReflectionProperty;
@@ -52,6 +53,7 @@ final class RequestTypes
 
     public function __construct(
         private readonly TransformedTypes $transformed,
+        private readonly PhpTypes $php,
         private readonly DataConfig $data,
         private readonly RuleTypes $rules,
         private readonly Container $container,
@@ -120,6 +122,7 @@ final class RequestTypes
         $optional = [];
         $overrides = [];
         $extra = [];
+        $extraOptional = [];
         $uses = [];
 
         foreach ($properties as $property) {
@@ -131,12 +134,13 @@ final class RequestTypes
             }
 
             $outputName = $property->outputMappedName ?? $property->name;
+            $own = $property->hidden ? $this->hiddenType($property) : $output->at($outputName);
             $nested = $this->nested($property, $uses, $rules->notNull);
             $override = $nested ?? ($rules->narrowing ? $rules->type : null);
 
             // `required` fails on null, so a nullable property it guards takes no null.
             if ($override === null && $rules->notNull && $property->type->isNullable) {
-                $override = new DataType("NonNullable<{$output->at($outputName)->type}>", $output->imports);
+                $override = new DataType("NonNullable<{$own->type}>", $own->imports);
             }
             // Only a default, null or Optional can stand in for a property that is left out:
             // without one the object cannot be built, whatever its rules let through. A
@@ -144,18 +148,32 @@ final class RequestTypes
             $leftOut = ($property->hasDefaultValue || $property->type->isNullable || $property->type->isOptional)
                 && $rules->required !== true;
 
+            $taken = $override !== null && $rules->nullable && $nested === null ? $override->nullable() : $override;
+
+            if ($rules->confirmation !== null) {
+                $extra[$rules->confirmation] = $override ?? $own;
+            }
+
+            // A hidden property is taken in but never sent, so the output type has no key
+            // to read it from: it is one of the extra input keys.
+            if ($property->hidden) {
+                $extra[$input] = $taken ?? $own;
+
+                if ($leftOut) {
+                    $extraOptional[] = $input;
+                }
+
+                continue;
+            }
+
             $fields[$outputName] = DataType::literal($input);
 
             if ($leftOut) {
                 $optional[] = DataType::literal($input);
             }
 
-            if ($override !== null) {
-                $overrides[$outputName] = $rules->nullable && $nested === null ? $override->nullable() : $override;
-            }
-
-            if ($rules->confirmation !== null) {
-                $extra[$rules->confirmation] = $override ?? $output->at($outputName);
+            if ($taken !== null) {
+                $overrides[$outputName] = $taken;
             }
         }
 
@@ -165,7 +183,7 @@ final class RequestTypes
             $optional === [] ? new DataType('never') : DataType::union(...$optional),
             // An empty map has to be {}, which adds nothing.
             $overrides === [] ? new DataType('{}') : DataType::object($overrides),
-            ...($extra === [] ? [] : [DataType::object($extra)]),
+            ...($extra === [] ? [] : [DataType::object($extra, $extraOptional)]),
         );
 
         $this->types[$class] = [
@@ -175,6 +193,17 @@ final class RequestTypes
         ];
 
         return true;
+    }
+
+    /**
+     * The type a hidden property is taken in as, from its declaration: the transformer
+     * leaves it out of the output type.
+     */
+    private function hiddenType(DataProperty $property): DataType
+    {
+        $type = class_exists($property->className) ? $this->php->propertyType(new ReflectionProperty($property->className, $property->name)) : null;
+
+        return $type ?? new DataType('unknown');
     }
 
     /**

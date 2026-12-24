@@ -25,6 +25,7 @@ use StubbeDev\LaravelStoli\Items\Channel;
 use StubbeDev\LaravelStoli\Items\ChannelType;
 use StubbeDev\LaravelStoli\Items\DataType;
 use StubbeDev\LaravelStoli\Items\Parameter;
+use StubbeDev\LaravelStoli\PhpTypes;
 use StubbeDev\LaravelStoli\SpatieDataTypeResolver;
 use StubbeDev\LaravelStoli\StoliConfig;
 use StubbeDev\LaravelStoli\StoliException;
@@ -39,6 +40,7 @@ final readonly class BroadcastReader
     public function __construct(
         private Factory $broadcasting,
         private SpatieDataTypeResolver $types,
+        private PhpTypes $php,
         private StoliConfig $config,
         private ChannelTargets $targets = new ChannelTargets,
     ) {}
@@ -202,7 +204,7 @@ final readonly class BroadcastReader
     private function payload(ReflectionClass $event): DataType
     {
         if ($event->hasMethod('broadcastWith')) {
-            $with = $this->types->returnType($event->getMethod('broadcastWith'));
+            $with = $this->php->returnType($event->getMethod('broadcastWith'));
 
             return $with === null
                 ? new DataType('unknown')
@@ -213,7 +215,7 @@ final readonly class BroadcastReader
 
         foreach ($event->getProperties(ReflectionProperty::IS_PUBLIC) as $property) {
             if (! in_array($property->getName(), self::EXCLUDED_PROPERTIES, true)) {
-                $properties[$property->getName()] = $this->types->propertyType($property) ?? new DataType('unknown');
+                $properties[$property->getName()] = $this->php->propertyType($property) ?? new DataType('unknown');
             }
         }
 

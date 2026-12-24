@@ -116,7 +116,7 @@ final class SpatieDataTypeResolverTest extends TestCase
     public function test_a_request_is_typed_as_it_is_taken_in(): void
     {
         self::assertSame(
-            ['ProfileDataInput' => 'export interface ProfileDataInput extends DataInput<'.self::DATA.".ProfileData, { displayName: 'display_name'; mail: 'email'; bio: 'bio'; website: 'website'; public: 'public'; password: 'password' }, 'bio' | 'website' | 'public' | 'password', {}> {}"],
+            ['ProfileDataInput' => 'export interface ProfileDataInput extends DataInput<'.self::DATA.".ProfileData, { displayName: 'display_name'; mail: 'email'; bio: 'bio'; website: 'website'; public: 'public' }, 'bio' | 'website' | 'public', {}, { password?: string | null }> {}"],
             self::create(SpatieDataTypeResolver::class)->request(self::route('profile'))?->declarations,
         );
     }

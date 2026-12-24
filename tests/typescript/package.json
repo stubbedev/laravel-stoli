@@ -4,7 +4,7 @@
 	"description": "Type-checks the TypeScript stoli:generate writes, see tests/Integration/GeneratedTypeScriptTest.php",
 	"devDependencies": {
 		"@tanstack/query-core": "^5.108.4",
-		"axios": "^1.21.1",
+		"axios": "^1.22.0",
 		"laravel-echo": "^2.6.3",
 		"pusher-js": "^8.6.0",
 		"socket.io-client": "^4.8.4",
